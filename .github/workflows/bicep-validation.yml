@@ -1,0 +1,22 @@
+name: Bicep validation
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/**'
+      - '.github/workflows/bicep-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infrastructure/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Bicep
+        run: |
+          az bicep install
+      - name: Build Bicep template
+        run: az bicep build --file infrastructure/main.bicep --stdout > /dev/null
