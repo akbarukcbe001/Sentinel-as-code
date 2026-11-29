@@ -1,0 +1,12 @@
+name: Deploy Sentinel content
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deployment placeholder
+        run: echo "TODO: Add authenticated infrastructure and analytics rule deployment."
