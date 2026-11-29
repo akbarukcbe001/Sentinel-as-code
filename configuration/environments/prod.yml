@@ -1,0 +1,4 @@
+# Production environment configuration
+environment: prod
+location: eastus
+# TODO: Add subscription/resource-group identifiers and production-specific settings.
