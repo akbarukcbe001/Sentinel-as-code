@@ -1,0 +1,13 @@
+{
+  "displayName": "Brute Force Attack",
+  "description": "TODO: Define detection purpose and tuning guidance.",
+  "enabled": false,
+  "query": "",
+  "queryFrequency": "PT5M",
+  "queryPeriod": "PT1H",
+  "triggerOperator": "GreaterThan",
+  "triggerThreshold": 0,
+  "severity": "High",
+  "tactics": [],
+  "techniques": []
+}
