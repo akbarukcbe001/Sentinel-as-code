@@ -1,0 +1,5 @@
+# Customer configuration template
+customer:
+  name: REPLACE_WITH_CUSTOMER_NAME
+  environment: dev
+# TODO: Add customer-specific subscription, workspace, region, and deployment settings.
