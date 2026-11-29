@@ -1,0 +1,4 @@
+# Development environment configuration
+environment: dev
+location: eastus
+# TODO: Add subscription/resource-group identifiers and environment-specific settings.
