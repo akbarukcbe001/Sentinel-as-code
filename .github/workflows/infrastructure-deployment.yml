@@ -1,0 +1,23 @@
+name: Infrastructure deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options: [dev, prod]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deployment placeholder
+        run: echo "TODO: Add Azure login using workload identity federation and deploy the selected Bicep parameter file."
