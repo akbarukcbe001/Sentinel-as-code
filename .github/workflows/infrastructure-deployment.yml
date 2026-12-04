@@ -1,23 +1,108 @@
-name: Infrastructure deployment
+name: Dev - Sentinel Infrastructure Deployment
 
 on:
   workflow_dispatch:
     inputs:
-      environment:
-        description: Target environment
+      customer_name:
+        description: Customer or Azure account name
+        required: true
+        type: string
+
+      azure_account:
+        description: Select the Azure credential profile
         required: true
         type: choice
-        options: [dev, prod]
+        options:
+          - account-a
+          - account-b
+
+      tenant_id:
+        description: Azure Tenant ID
+        required: true
+        type: string
+
+      subscription_id:
+        description: Azure Subscription ID
+        required: true
+        type: string
+
+      azure_client_id:
+        description: Azure Service Principal Client ID
+        required: true
+        type: string
+
+      resource_group_name:
+        description: Resource Group for Sentinel deployment
+        required: true
+        type: string
+
+      location:
+        description: Azure region (example centralindia)
+        required: true
+        type: string
+        default: centralindia
+
+      workspace_mode:
+        description: Create a new workspace or use an existing one
+        required: true
+        type: choice
+        options:
+          - create
+          - existing
+
+      workspace_name:
+        description: Log Analytics Workspace name
+        required: true
+        type: string
+
+      workspace_resource_group:
+        description: Existing workspace Resource Group (if different)
+        required: false
+        type: string
+        default: ''
+
+      workspace_sku:
+        description: Workspace SKU (used only when creating)
+        required: true
+        type: choice
+        options:
+          - PerGB2018
+
+      retention_days:
+        description: Workspace retention period in days (used only when creating)
+        required: true
+        type: number
+        default: 30
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   deploy:
+    name: Deploy Sentinel - Dev
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
+
+    environment:
+      name: dev-${{ inputs.azure_account }}
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Deployment placeholder
-        run: echo "TODO: Add Azure login using workload identity federation and deploy the selected Bicep parameter file."
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Display deployment configuration
+        run: |
+          echo "Customer: $CUSTOMER_NAME"
+          echo "Azure Tenant: $TENANT_ID"
+          echo "Azure Subscription: $SUBSCRIPTION_ID"
+          echo "Resource Group: $RESOURCE_GROUP"
+          echo "Region: $LOCATION"
+          echo "Workspace Mode: $WORKSPACE_MODE"
+          echo "Workspace Name: $WORKSPACE_NAME"
+        env:
+          CUSTOMER_NAME: ${{ inputs.customer_name }}
+          TENANT_ID: ${{ inputs.tenant_id }}
+          SUBSCRIPTION_ID: ${{ inputs.subscription_id }}
+          RESOURCE_GROUP: ${{ inputs.resource_group_name }}
+          LOCATION: ${{ inputs.location }}
+          WORKSPACE_MODE: ${{ inputs.workspace_mode }}
+          WORKSPACE_NAME: ${{ inputs.workspace_name }}
