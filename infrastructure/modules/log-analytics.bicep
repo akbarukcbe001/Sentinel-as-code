@@ -1,3 +1,4 @@
+
 @description('Workspace provisioning mode: create or existing')
 @allowed([
   'create'
@@ -7,9 +8,6 @@ param workspaceMode string
 
 @description('Log Analytics workspace name')
 param workspaceName string
-
-@description('Resource group containing the workspace')
-param workspaceResourceGroupName string = resourceGroup().name
 
 @description('Azure region for a newly created workspace')
 param location string = resourceGroup().location
@@ -26,7 +24,7 @@ param workspaceSku string = 'PerGB2018'
 param retentionInDays int = 30
 
 // ------------------------------------------------------------
-// Create a new Log Analytics workspace
+// Create new workspace
 // ------------------------------------------------------------
 
 resource newWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if (workspaceMode == 'create') {
@@ -44,28 +42,27 @@ resource newWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if
 }
 
 // ------------------------------------------------------------
-// Reference an existing Log Analytics workspace
+// Reference existing workspace
 // ------------------------------------------------------------
 
 resource existingWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = if (workspaceMode == 'existing') {
   name: workspaceName
-  scope: resourceGroup(workspaceResourceGroupName)
 }
 
 // ------------------------------------------------------------
-// Common workspace outputs
+// Outputs
 // ------------------------------------------------------------
 
 output workspaceId string = workspaceMode == 'create'
-  ? newWorkspace.id
-  : existingWorkspace.id
+  ? newWorkspace!.id
+  : existingWorkspace!.id
 
 output workspaceNameOutput string = workspaceName
 
 output workspaceLocation string = workspaceMode == 'create'
-  ? newWorkspace.location
-  : existingWorkspace.location
+  ? newWorkspace!.location
+  : existingWorkspace!.location
 
 output workspaceCustomerId string = workspaceMode == 'create'
-  ? newWorkspace.properties.customerId
-  : existingWorkspace.properties.customerId
+  ? newWorkspace!.properties.customerId
+  : existingWorkspace!.properties.customerId

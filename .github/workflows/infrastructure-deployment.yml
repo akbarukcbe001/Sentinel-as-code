@@ -1,3 +1,4 @@
+
 name: Dev - Sentinel Infrastructure Deployment
 
 on:
@@ -31,16 +32,24 @@ on:
         required: true
         type: string
 
+      resource_group_mode:
+        description: Create a new resource group or use an existing one
+        required: true
+        type: choice
+        options:
+          - create
+          - existing
+
       resource_group_name:
-        description: Resource Group for Sentinel deployment
+        description: Resource Group containing Sentinel
         required: true
         type: string
 
-      location:
-        description: Azure region (example centralindia)
+      resource_group_location:
+        description: Azure region for a new resource group
         required: true
         type: string
-        default: centralindia
+        default: eastus
 
       workspace_mode:
         description: Create a new workspace or use an existing one
@@ -55,21 +64,21 @@ on:
         required: true
         type: string
 
-      workspace_resource_group:
-        description: Existing workspace Resource Group (if different)
-        required: false
+      location:
+        description: Azure region for a new workspace
+        required: true
         type: string
-        default: ''
+        default: eastus
 
       workspace_sku:
-        description: Workspace SKU (used only when creating)
+        description: Workspace SKU
         required: true
         type: choice
         options:
           - PerGB2018
 
       retention_days:
-        description: Workspace retention period in days (used only when creating)
+        description: Workspace retention period in days
         required: true
         type: number
         default: 30
@@ -89,20 +98,157 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # --------------------------------------------------
+      # 1. Display deployment configuration
+      # --------------------------------------------------
+
       - name: Display deployment configuration
         run: |
           echo "Customer: $CUSTOMER_NAME"
+          echo "Azure Account: $AZURE_ACCOUNT"
           echo "Azure Tenant: $TENANT_ID"
           echo "Azure Subscription: $SUBSCRIPTION_ID"
           echo "Resource Group: $RESOURCE_GROUP"
-          echo "Region: $LOCATION"
+          echo "Resource Group Mode: $RESOURCE_GROUP_MODE"
+          echo "Resource Group Region: $RESOURCE_GROUP_LOCATION"
           echo "Workspace Mode: $WORKSPACE_MODE"
           echo "Workspace Name: $WORKSPACE_NAME"
+          echo "Workspace Region: $LOCATION"
         env:
           CUSTOMER_NAME: ${{ inputs.customer_name }}
+          AZURE_ACCOUNT: ${{ inputs.azure_account }}
           TENANT_ID: ${{ inputs.tenant_id }}
           SUBSCRIPTION_ID: ${{ inputs.subscription_id }}
           RESOURCE_GROUP: ${{ inputs.resource_group_name }}
-          LOCATION: ${{ inputs.location }}
+          RESOURCE_GROUP_MODE: ${{ inputs.resource_group_mode }}
+          RESOURCE_GROUP_LOCATION: ${{ inputs.resource_group_location }}
           WORKSPACE_MODE: ${{ inputs.workspace_mode }}
           WORKSPACE_NAME: ${{ inputs.workspace_name }}
+          LOCATION: ${{ inputs.location }}
+
+      # --------------------------------------------------
+      # 2. Azure authentication
+      # --------------------------------------------------
+
+      - name: Azure Service Principal Login
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ inputs.tenant_id }}
+          AZURE_SUBSCRIPTION_ID: ${{ inputs.subscription_id }}
+          AZURE_CLIENT_ID: ${{ inputs.azure_client_id }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$AZURE_CLIENT_SECRET" ]]; then
+            echo "::error::AZURE_CLIENT_SECRET is not configured in the selected GitHub Environment."
+            exit 1
+          fi
+
+          az login \
+            --service-principal \
+            --username "$AZURE_CLIENT_ID" \
+            --password "$AZURE_CLIENT_SECRET" \
+            --tenant "$AZURE_TENANT_ID" \
+            --output none
+
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+
+          echo "Azure authentication successful."
+
+      # --------------------------------------------------
+      # 3. Validate deployment prerequisites
+      # --------------------------------------------------
+
+      - name: Validate deployment prerequisites
+        shell: bash
+        env:
+          RESOURCE_GROUP: ${{ inputs.resource_group_name }}
+          RESOURCE_GROUP_MODE: ${{ inputs.resource_group_mode }}
+          WORKSPACE_MODE: ${{ inputs.workspace_mode }}
+          WORKSPACE_NAME: ${{ inputs.workspace_name }}
+        run: |
+          set -euo pipefail
+
+          echo "Checking Azure CLI..."
+          az version --output none
+
+          echo "Checking Bicep..."
+          az bicep version
+
+          if [[ "$RESOURCE_GROUP_MODE" == "existing" ]]; then
+            echo "Checking existing resource group..."
+
+            az group show \
+              --name "$RESOURCE_GROUP" \
+              --output none
+          fi
+
+          if [[ "$WORKSPACE_MODE" == "existing" ]]; then
+
+            if [[ "$RESOURCE_GROUP_MODE" != "existing" ]]; then
+              echo "::error::An existing workspace requires an existing resource group."
+              exit 1
+            fi
+
+            echo "Checking existing Log Analytics workspace..."
+
+            az monitor log-analytics workspace show \
+              --resource-group "$RESOURCE_GROUP" \
+              --workspace-name "$WORKSPACE_NAME" \
+              --output none
+          fi
+
+          echo "All deployment prerequisite checks passed."
+
+      # --------------------------------------------------
+      # 4. Deploy Sentinel infrastructure
+      # --------------------------------------------------
+
+      - name: Deploy Sentinel infrastructure
+        shell: bash
+        env:
+          RESOURCE_GROUP_MODE: ${{ inputs.resource_group_mode }}
+          RESOURCE_GROUP_NAME: ${{ inputs.resource_group_name }}
+          RESOURCE_GROUP_LOCATION: ${{ inputs.resource_group_location }}
+          WORKSPACE_MODE: ${{ inputs.workspace_mode }}
+          WORKSPACE_NAME: ${{ inputs.workspace_name }}
+          LOCATION: ${{ inputs.location }}
+          WORKSPACE_SKU: ${{ inputs.workspace_sku }}
+          RETENTION_DAYS: ${{ inputs.retention_days }}
+        run: |
+          set -euo pipefail
+
+          az deployment sub create \
+            --name "sentinel-dev-${GITHUB_RUN_ID}" \
+            --location "$RESOURCE_GROUP_LOCATION" \
+            --template-file infrastructure/main.bicep \
+            --parameters \
+              resourceGroupMode="$RESOURCE_GROUP_MODE" \
+              workspaceResourceGroupName="$RESOURCE_GROUP_NAME" \
+              resourceGroupLocation="$RESOURCE_GROUP_LOCATION" \
+              workspaceMode="$WORKSPACE_MODE" \
+              workspaceName="$WORKSPACE_NAME" \
+              location="$LOCATION" \
+              workspaceSku="$WORKSPACE_SKU" \
+              retentionInDays="$RETENTION_DAYS" \
+            --output json
+
+      # --------------------------------------------------
+      # 5. Display deployment outputs
+      # --------------------------------------------------
+
+      - name: Display deployment results
+        shell: bash
+        env:
+          RESOURCE_GROUP_NAME: ${{ inputs.resource_group_name }}
+        run: |
+          set -euo pipefail
+
+          echo "Sentinel infrastructure deployment completed."
+
+          az monitor log-analytics workspace show \
+            --resource-group "$RESOURCE_GROUP_NAME" \
+            --workspace-name "${{ inputs.workspace_name }}" \
+            --query "{Workspace:name, Location:location, ProvisioningState:provisioningState, ResourceId:id}" \
+            --output table

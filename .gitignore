@@ -1,0 +1,4 @@
+# Generated Bicep build outputs
+infrastructure/main.json
+infrastructure/modules/*.json
+infrastructure/parameters/*.json
