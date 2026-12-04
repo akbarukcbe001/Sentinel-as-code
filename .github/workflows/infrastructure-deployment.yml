@@ -154,7 +154,21 @@ jobs:
 
           az account set --subscription "$AZURE_SUBSCRIPTION_ID"
 
-          echo "Azure authentication successful."
+          ACTUAL_TENANT=$(az account show --query tenantId -o tsv)
+          ACTUAL_SUBSCRIPTION=$(az account show --query id -o tsv)
+
+          if [[ "$ACTUAL_TENANT" != "$AZURE_TENANT_ID" ]]; then
+            echo "::error::Tenant ID mismatch"
+            exit 1
+          fi
+
+          if [[ "$ACTUAL_SUBSCRIPTION" != "$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "::error::Subscription ID mismatch"
+            exit 1
+          fi
+
+          echo "[PASS] Azure authentication verified."
+          echo "[PASS] Tenant and subscription match."
 
       # --------------------------------------------------
       # 3. Validate deployment prerequisites
