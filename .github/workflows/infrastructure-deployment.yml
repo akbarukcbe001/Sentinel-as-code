@@ -174,12 +174,12 @@ jobs:
       # TEMPORARY: Stop after authentication test
       # --------------------------------------------------
 
-      - name: Stop after authentication test
-        shell: bash
-        run: |
-          echo "[PASS] Authentication test completed."
-          echo "Stopping before infrastructure deployment."
-          exit 0
+     # - name: Stop after authentication test
+     #   shell: bash
+     #   run: |
+     #     echo "[PASS] Authentication test completed."
+     #     echo "Stopping before infrastructure deployment."
+     #    exit 0
 
       # --------------------------------------------------
       # 3. Validate deployment prerequisites
