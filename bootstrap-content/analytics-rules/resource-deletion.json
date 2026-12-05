@@ -1,1 +1,37 @@
-{}
+{
+  "kind": "Scheduled",
+  "properties": {
+    "displayName": "MDR - Azure Resource Deletion Activity",
+    "description": "Detects Azure resource deletion operations recorded in Azure Activity logs.",
+    "severity": "Medium",
+    "enabled": true,
+    "query": "AzureActivity\n| where TimeGenerated >= ago(1h)\n| where OperationNameValue endswith \"/delete\"\n| where ActivityStatusValue =~ \"Success\"\n| project TimeGenerated, Caller, CallerIpAddress, OperationNameValue, ResourceGroup, Resource, SubscriptionId, ActivityStatusValue",
+    "queryFrequency": "PT15M",
+    "queryPeriod": "PT1H",
+    "triggerOperator": "GreaterThanOrEqual",
+    "triggerThreshold": 1,
+    "suppressionDuration": "PT1H",
+    "suppressionEnabled": true,
+    "tactics": [
+      "Impact"
+    ],
+    "techniques": [
+      "T1485"
+    ],
+    "incidentConfiguration": {
+      "createIncident": true,
+      "groupingConfiguration": {
+        "enabled": false,
+        "reopenClosedIncident": false,
+        "lookbackDuration": "PT5H",
+        "matchingMethod": "AllEntities",
+        "groupByEntities": [],
+        "groupByAlertDetails": [],
+        "groupByCustomDetails": []
+      }
+    },
+    "eventGroupingSettings": {
+      "aggregationKind": "SingleAlert"
+    }
+  }
+}
