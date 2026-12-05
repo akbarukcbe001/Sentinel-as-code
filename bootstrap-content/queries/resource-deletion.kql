@@ -1,1 +1,13 @@
-// Bootstrap query placeholder: resource deletion detection.
+AzureActivity
+| where TimeGenerated >= ago(1h)
+| where OperationNameValue endswith "/delete"
+| where ActivityStatusValue =~ "Success"
+| project
+    TimeGenerated,
+    Caller,
+    CallerIpAddress,
+    OperationNameValue,
+    ResourceGroup,
+    Resource,
+    SubscriptionId,
+    ActivityStatusValue
