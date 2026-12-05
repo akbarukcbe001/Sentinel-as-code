@@ -1,11 +1,11 @@
 {
+  "ruleId": "22222222-2222-4222-8222-222222222222",
   "kind": "Scheduled",
   "properties": {
     "displayName": "MDR - Azure Resource Deletion Activity",
-    "description": "Detects Azure resource deletion operations recorded in Azure Activity logs.",
+    "description": "Detects successful Azure resource deletion operations recorded in Azure Activity logs.",
     "severity": "Medium",
     "enabled": true,
-    "query": "AzureActivity\n| where TimeGenerated >= ago(1h)\n| where OperationNameValue endswith \"/delete\"\n| where ActivityStatusValue =~ \"Success\"\n| project TimeGenerated, Caller, CallerIpAddress, OperationNameValue, ResourceGroup, Resource, SubscriptionId, ActivityStatusValue",
     "queryFrequency": "PT15M",
     "queryPeriod": "PT1H",
     "triggerOperator": "GreaterThanOrEqual",
