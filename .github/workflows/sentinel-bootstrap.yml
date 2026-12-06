@@ -1,13 +1,28 @@
+
 name: Sentinel bootstrap
 
 on:
   workflow_dispatch:
     inputs:
-      environment:
-        description: Target environment
+      azure_account:
+        description: Select Azure GitHub Environment
         required: true
         type: choice
-        options: [dev, prod]
+        options:
+          - account-a
+          - account-b
+
+      resource_group_name:
+        description: Existing Sentinel resource group
+        required: true
+        type: string
+        default: rg-sentinel-poc-1
+
+      workspace_name:
+        description: Existing Log Analytics workspace
+        required: true
+        type: string
+        default: law-sentinel-poc-01
 
 permissions:
   contents: read
@@ -15,9 +30,256 @@ permissions:
 
 jobs:
   bootstrap:
+    name: Deploy Sentinel analytics rules
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
+
+    environment:
+      name: dev-${{ inputs.azure_account }}
+
+    env:
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      RESOURCE_GROUP_NAME: ${{ inputs.resource_group_name }}
+      WORKSPACE_NAME: ${{ inputs.workspace_name }}
+      API_VERSION: "2024-03-01"
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Bootstrap placeholder
-        run: echo "TODO: Add post-deployment Sentinel enablement and verification."
+      # --------------------------------------------------
+      # 1. Checkout repository
+      # --------------------------------------------------
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # --------------------------------------------------
+      # 2. Authenticate using OIDC
+      # --------------------------------------------------
+
+      - name: Azure Login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # --------------------------------------------------
+      # 3. Verify Azure identity
+      # --------------------------------------------------
+
+      - name: Verify Azure authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ACTUAL_TENANT=$(az account show --query tenantId -o tsv)
+          ACTUAL_SUBSCRIPTION=$(az account show --query id -o tsv)
+
+          if [[ "$ACTUAL_TENANT" != "$AZURE_TENANT_ID" ]]; then
+            echo "::error::Azure tenant mismatch."
+            exit 1
+          fi
+
+          if [[ "$ACTUAL_SUBSCRIPTION" != "$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "::error::Azure subscription mismatch."
+            exit 1
+          fi
+
+          echo "[PASS] Azure OIDC authentication verified."
+          echo "[PASS] Tenant and subscription verified."
+
+      # --------------------------------------------------
+      # 4. Validate existing Sentinel infrastructure
+      # --------------------------------------------------
+
+      - name: Validate Sentinel prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking resource group..."
+
+          az group show \
+            --name "$RESOURCE_GROUP_NAME" \
+            --output none
+
+          echo "[PASS] Resource group exists."
+
+          echo "Checking Log Analytics workspace..."
+
+          WORKSPACE_ID=$(az monitor log-analytics workspace show \
+            --resource-group "$RESOURCE_GROUP_NAME" \
+            --workspace-name "$WORKSPACE_NAME" \
+            --query id \
+            --output tsv)
+
+          if [[ -z "$WORKSPACE_ID" ]]; then
+            echo "::error::Workspace not found."
+            exit 1
+          fi
+
+          echo "[PASS] Log Analytics workspace exists."
+
+          echo "Checking Microsoft Sentinel onboarding..."
+
+          ONBOARDING_URL="https://management.azure.com${WORKSPACE_ID}/providers/Microsoft.SecurityInsights/onboardingStates/default?api-version=${API_VERSION}"
+
+          az rest \
+            --method get \
+            --url "$ONBOARDING_URL" \
+            --output none
+
+          echo "[PASS] Microsoft Sentinel onboarding verified."
+
+      # --------------------------------------------------
+      # 5. Validate bootstrap rule files
+      # --------------------------------------------------
+
+      - name: Validate analytics rule definitions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          RULE_FILES=(
+            "bootstrap-content/analytics-rules/failed-signins.json"
+            "bootstrap-content/analytics-rules/resource-deletion.json"
+          )
+
+          QUERY_FILES=(
+            "bootstrap-content/queries/failed-signins.kql"
+            "bootstrap-content/queries/resource-deletion.kql"
+          )
+
+          for FILE in "${RULE_FILES[@]}" "${QUERY_FILES[@]}"; do
+            if [[ ! -s "$FILE" ]]; then
+              echo "::error::Missing or empty file: $FILE"
+              exit 1
+            fi
+          done
+
+          for FILE in "${RULE_FILES[@]}"; do
+            jq empty "$FILE"
+
+            RULE_ID=$(jq -r '.ruleId // empty' "$FILE")
+
+            if [[ ! "$RULE_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+              echo "::error::Invalid rule ID in $FILE"
+              exit 1
+            fi
+          done
+
+          echo "[PASS] Both JSON definitions and KQL files validated."
+
+      # --------------------------------------------------
+      # 6. Deploy analytics rules
+      # --------------------------------------------------
+
+      - name: Deploy Sentinel analytics rules
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          WORKSPACE_ID=$(az monitor log-analytics workspace show \
+            --resource-group "$RESOURCE_GROUP_NAME" \
+            --workspace-name "$WORKSPACE_NAME" \
+            --query id \
+            --output tsv)
+
+          deploy_rule() {
+            local RULE_FILE="$1"
+            local QUERY_FILE="$2"
+
+            local RULE_ID
+            RULE_ID=$(jq -r '.ruleId' "$RULE_FILE")
+
+            local DISPLAY_NAME
+            DISPLAY_NAME=$(jq -r '.properties.displayName' "$RULE_FILE")
+
+            echo "Deploying: $DISPLAY_NAME"
+
+            local QUERY
+            QUERY=$(cat "$QUERY_FILE")
+
+            local RULE_BODY
+            RULE_BODY=$(jq -n \
+              --slurpfile rule "$RULE_FILE" \
+              --arg query "$QUERY" \
+              '$rule[0] | {
+                kind: .kind,
+                properties: (.properties + {query: $query})
+              }')
+
+            local RULE_URL
+            RULE_URL="https://management.azure.com${WORKSPACE_ID}/providers/Microsoft.SecurityInsights/alertRules/${RULE_ID}?api-version=${API_VERSION}"
+
+            az rest \
+              --method put \
+              --url "$RULE_URL" \
+              --headers "Content-Type=application/json" \
+              --body "$RULE_BODY" \
+              --output none
+
+            echo "[PASS] Deployment request completed: $DISPLAY_NAME"
+          }
+
+          deploy_rule \
+            "bootstrap-content/analytics-rules/failed-signins.json" \
+            "bootstrap-content/queries/failed-signins.kql"
+
+          deploy_rule \
+            "bootstrap-content/analytics-rules/resource-deletion.json" \
+            "bootstrap-content/queries/resource-deletion.kql"
+
+      # --------------------------------------------------
+      # 7. Verify deployed analytics rules
+      # --------------------------------------------------
+
+      - name: Verify analytics rules
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          WORKSPACE_ID=$(az monitor log-analytics workspace show \
+            --resource-group "$RESOURCE_GROUP_NAME" \
+            --workspace-name "$WORKSPACE_NAME" \
+            --query id \
+            --output tsv)
+
+          verify_rule() {
+            local RULE_FILE="$1"
+
+            local RULE_ID
+            RULE_ID=$(jq -r '.ruleId' "$RULE_FILE")
+
+            local EXPECTED_NAME
+            EXPECTED_NAME=$(jq -r '.properties.displayName' "$RULE_FILE")
+
+            local RULE_URL
+            RULE_URL="https://management.azure.com${WORKSPACE_ID}/providers/Microsoft.SecurityInsights/alertRules/${RULE_ID}?api-version=${API_VERSION}"
+
+            local RESPONSE
+            RESPONSE=$(az rest \
+              --method get \
+              --url "$RULE_URL" \
+              --output json)
+
+            local ACTUAL_NAME
+            ACTUAL_NAME=$(echo "$RESPONSE" | jq -r '.properties.displayName')
+
+            local ENABLED
+            ENABLED=$(echo "$RESPONSE" | jq -r '.properties.enabled')
+
+            if [[ "$ACTUAL_NAME" != "$EXPECTED_NAME" || "$ENABLED" != "true" ]]; then
+              echo "::error::Analytics rule verification failed: $EXPECTED_NAME"
+              exit 1
+            fi
+
+            echo "[PASS] Verified: $ACTUAL_NAME"
+          }
+
+          verify_rule "bootstrap-content/analytics-rules/failed-signins.json"
+          verify_rule "bootstrap-content/analytics-rules/resource-deletion.json"
+
+          echo "======================================"
+          echo "[PASS] Both Sentinel analytics rules deployed and verified."
+          echo "======================================"
