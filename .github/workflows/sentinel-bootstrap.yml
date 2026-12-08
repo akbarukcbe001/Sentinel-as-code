@@ -11,6 +11,7 @@ on:
         options:
           - account-a
           - account-b
+          - account-c
 
       resource_group_name:
         description: Existing Sentinel resource group
