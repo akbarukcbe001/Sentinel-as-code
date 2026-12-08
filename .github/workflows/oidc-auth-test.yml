@@ -10,6 +10,7 @@ on:
         options:
           - account-a
           - account-b
+          - account-c
 
 permissions:
   contents: read
