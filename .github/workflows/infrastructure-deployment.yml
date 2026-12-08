@@ -16,6 +16,7 @@ on:
         options:
           - account-a
           - account-b
+          - account-c
 
       tenant_id:
         description: Azure Tenant ID
