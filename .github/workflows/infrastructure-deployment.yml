@@ -17,6 +17,7 @@ on:
           - account-a
           - account-b
           - account-c
+          - account-d
 
       resource_group_mode:
         description: Create a new resource group or use an existing one
