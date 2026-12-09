@@ -11,6 +11,7 @@ on:
           - account-a
           - account-b
           - account-c
+          - account-d
 
 permissions:
   contents: read
