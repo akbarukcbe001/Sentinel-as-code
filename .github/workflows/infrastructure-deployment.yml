@@ -95,6 +95,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   deploy:
@@ -127,8 +128,8 @@ jobs:
         env:
           CUSTOMER_NAME: ${{ inputs.customer_name }}
           AZURE_ACCOUNT: ${{ inputs.azure_account }}
-          TENANT_ID: ${{ inputs.tenant_id }}
-          SUBSCRIPTION_ID: ${{ inputs.subscription_id }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           RESOURCE_GROUP: ${{ inputs.resource_group_name }}
           RESOURCE_GROUP_MODE: ${{ inputs.resource_group_mode }}
           RESOURCE_GROUP_LOCATION: ${{ inputs.resource_group_location }}
@@ -137,48 +138,39 @@ jobs:
           LOCATION: ${{ inputs.location }}
 
       # --------------------------------------------------
-      # 2. Azure authentication
+      # 2. Azure authentication using OIDC
       # --------------------------------------------------
 
-      - name: Azure Service Principal Login
+      - name: Azure Login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure identity
         shell: bash
         env:
-          AZURE_TENANT_ID: ${{ inputs.tenant_id }}
-          AZURE_SUBSCRIPTION_ID: ${{ inputs.subscription_id }}
-          AZURE_CLIENT_ID: ${{ inputs.azure_client_id }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          EXPECTED_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          EXPECTED_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
         run: |
           set -euo pipefail
-
-          if [[ -z "$AZURE_CLIENT_SECRET" ]]; then
-            echo "::error::AZURE_CLIENT_SECRET is not configured in the selected GitHub Environment."
-            exit 1
-          fi
-
-          az login \
-            --service-principal \
-            --username "$AZURE_CLIENT_ID" \
-            --password "$AZURE_CLIENT_SECRET" \
-            --tenant "$AZURE_TENANT_ID" \
-            --output none
-
-          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
 
           ACTUAL_TENANT=$(az account show --query tenantId -o tsv)
           ACTUAL_SUBSCRIPTION=$(az account show --query id -o tsv)
 
-          if [[ "$ACTUAL_TENANT" != "$AZURE_TENANT_ID" ]]; then
+          if [[ "$ACTUAL_TENANT" != "$EXPECTED_TENANT_ID" ]]; then
             echo "::error::Tenant ID mismatch"
             exit 1
           fi
 
-          if [[ "$ACTUAL_SUBSCRIPTION" != "$AZURE_SUBSCRIPTION_ID" ]]; then
+          if [[ "$ACTUAL_SUBSCRIPTION" != "$EXPECTED_SUBSCRIPTION_ID" ]]; then
             echo "::error::Subscription ID mismatch"
             exit 1
           fi
 
-          echo "[PASS] Azure authentication verified."
-          echo "[PASS] Tenant and subscription match."
+          echo "[PASS] Azure OIDC authentication successful."
+          echo "[PASS] Tenant and subscription verified."
 
       # --------------------------------------------------
       # TEMPORARY: Stop after authentication test
