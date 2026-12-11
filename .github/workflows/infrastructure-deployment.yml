@@ -27,21 +27,6 @@ on:
           - account-11
           - account-12
 
-      tenant_id:
-        description: Azure Tenant ID
-        required: true
-        type: string
-
-      subscription_id:
-        description: Azure Subscription ID
-        required: true
-        type: string
-
-      azure_client_id:
-        description: Azure Service Principal Client ID
-        required: true
-        type: string
-
       resource_group_mode:
         description: Create a new resource group or use an existing one
         required: true
