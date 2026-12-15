@@ -63,10 +63,11 @@ accounts:
     github_environment: dev-account-11
     enabled: true
 
+  - account_id: account-12
+    github_environment: dev-account-12
+    enabled: true
+
   - account_id: account-13
     github_environment: dev-account-13
     enabled: true
 
-  - account_id: account-12
-    github_environment: dev-account-12
-    enabled: true
